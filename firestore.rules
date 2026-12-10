@@ -8,7 +8,7 @@ service cloud.firestore {
 
     function signed() { return request.auth != null; }
     function email() { return request.auth.token.email.lower(); }
-    // E-mails de administrador inicial (igual a ADMIN_EMAILS em src/firebase.js).
+    // E-mails de administrador: ficam só aqui (o app tenta criar o perfil de admin e estas regras decidem).
     function adminEmail() { return signed() && request.auth.token.email != null && email() in ['ADMIN_EMAIL_AQUI']; }
     function uPath() { return /databases/$(database)/documents/usuarios/$(request.auth.uid); }
     function ativo() { return signed() && exists(uPath()) && get(uPath()).data.ativo != false; }
