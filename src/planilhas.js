@@ -2,12 +2,20 @@
 import { norm } from "./util.js";
 
 function nums(s) { return (String(s).match(/\d{1,2}/g) || []).map(Number).filter((n) => n >= 2 && n <= 15); }
+function faixaDe(t) { const m = nums(t.faixa || t.nome); return m.length ? [Math.min(...m), Math.max(...m)] : null; }
+// Turma cuja faixa é exatamente a da aba, ou que contém a faixa inteira da aba (ex.: aba “10 a 12” não cai em 7–10).
 export function turmaDaAba(turmas, nomeAba) {
   const n = nums(nomeAba); if (!n.length) return null;
   const lo = Math.min(...n), hi = Math.max(...n);
-  const t = turmas.find((t) => { const m = nums(t.faixa || t.nome); return m.length && Math.min(...m) === lo && Math.max(...m) === hi; })
-    || turmas.find((t) => { const m = nums(t.faixa || t.nome); return m.length && lo >= Math.min(...m) && lo <= Math.max(...m); });
+  const t = turmas.find((t) => { const f = faixaDe(t); return f && f[0] === lo && f[1] === hi; })
+    || turmas.find((t) => { const f = faixaDe(t); return f && lo >= f[0] && hi <= f[1]; });
   return t ? t.id : null;
+}
+// Turmas que têm alguma idade em comum com a aba (para listas feitas com as faixas antigas).
+export function turmasQueCruzam(turmas, nomeAba) {
+  const n = nums(nomeAba); if (!n.length) return [];
+  const lo = Math.min(...n), hi = Math.max(...n);
+  return turmas.filter((t) => { const f = faixaDe(t); return f && f[0] <= hi && f[1] >= lo; }).map((t) => t.id);
 }
 function hora(v) {
   if (v == null || v === "") return null;
@@ -18,7 +26,7 @@ function hora(v) {
 function dataDe(txt, ano) { const m = String(txt).match(/(\d{1,2})\/(\d{1,2})/); return m ? `${ano}-${m[2].padStart(2, "0")}-${m[1].padStart(2, "0")}` : null; }
 
 // Retorna { blocos: [{turmaId,data,inicio,fim,titulo,tema}], avisos: [] }
-export function lerProgramacao(XLSX, wb, turmas, ano) {
+export function lerProgramacao(XLSX, wb, turmas, ano, datas = []) {
   const blocos = []; const avisos = [];
   for (const nome of wb.SheetNames) {
     if (/geral/i.test(nome)) continue;
@@ -29,15 +37,20 @@ export function lerProgramacao(XLSX, wb, turmas, ano) {
     if (hi < 0) { avisos.push(`Aba “${nome}”: sem linha HORA.`); continue; }
     const head = rows[hi];
     const pares = [];
-    head.forEach((c, i) => { if (norm(c) === "hora") { const d = dataDe(head[i + 1], ano); if (d) pares.push([i, i + 1, d]); } });
+    // Data no cabeçalho (“QUARTA 16/12”); sem data (“QUARTA”), usa a ordem dos dias da edição.
+    let k = 0;
+    head.forEach((c, i) => { if (norm(c) === "hora") { const d = dataDe(head[i + 1], ano) || (String(head[i + 1] || "").trim() ? datas[k] : null); k++; if (d) pares.push([i, i + 1, d]); } });
+    if (pares.some((p, i) => !dataDe(head[p[1]], ano))) avisos.push(`Aba “${nome}”: cabeçalho sem datas; usei a ordem dos dias da edição (${pares.map((p) => p[2].slice(8) + "/" + p[2].slice(5, 7)).join(", ")}).`);
     for (const [ch, ca, data] of pares) {
       const lin = []; let tema = "";
       for (let r = hi + 1; r < rows.length; r++) {
         const row = rows[r];
         if (row.some((c) => /legenda/i.test(String(c)))) break;
-        const a = String(row[ca] ?? "").trim(); const h = hora(row[ch]);
+        const a = String(row[ca] ?? "").trim(); let h = hora(row[ch]);
         if (!h && a.includes("★")) { tema = a.replace(/★/g, "").trim(); continue; }
-        if (h) lin.push({ h, a });
+        // atividade sem hora na própria coluna: usa a hora da 1ª coluna HORA da mesma linha
+        if (!h && a) { h = hora(row[pares[0][0]]); if (h) avisos.push(`Aba “${nome}”, ${data.slice(8)}/${data.slice(5, 7)}: “${a}” sem horário; usei ${h}.`); }
+        if (h && a) lin.push({ h, a });
       }
       lin.sort((x, y) => x.h.localeCompare(y.h));
       for (let i = 0; i < lin.length; i++) {
@@ -56,8 +69,11 @@ export function lerMateriais(XLSX, wb, turmas, ano) {
   const out = []; const avisos = [];
   for (const nome of wb.SheetNames) {
     if (/compras|estoque/i.test(nome)) continue;
-    const turmaId = turmaDaAba(turmas, nome);
-    if (!turmaId) { avisos.push(`Aba “${nome}” ignorada.`); continue; }
+    const n = nums(nome), tt = turmaDaAba(turmas, nome), ft = tt && faixaDe(turmas.find((t) => t.id === tt));
+    const exata = ft && n.length && ft[0] === Math.min(...n) && ft[1] === Math.max(...n) ? tt : null;
+    const alvo = exata ? [exata] : turmasQueCruzam(turmas, nome);
+    if (!alvo.length) { avisos.push(`Aba “${nome}” ignorada.`); continue; }
+    if (!exata) avisos.push(`Aba “${nome}” tem faixa diferente das turmas: só entram os itens de brincadeiras que estão na programação de ${alvo.length > 1 ? "uma das turmas que cruzam essa faixa" : "turma correspondente"}.`);
     const rows = XLSX.utils.sheet_to_json(wb.Sheets[nome], { header: 1, defval: "", raw: true });
     let data = null, brinc = "";
     for (const row of rows) {
@@ -67,7 +83,7 @@ export function lerMateriais(XLSX, wb, turmas, ano) {
       if (!data || norm(a) === "brincadeira") continue;
       if (a) brinc = a;
       if (!b) continue;
-      out.push({ turmaId, data, brincadeira: brinc, item: b, qtd: typeof c === "number" ? String(Math.round(c * 100) / 100) : String(c ?? "").trim() });
+      for (const turmaId of alvo) out.push({ turmaId, data, brincadeira: brinc, item: b, qtd: typeof c === "number" ? String(Math.round(c * 100) / 100) : String(c ?? "").trim(), exata: !!exata, aba: nome });
     }
   }
   return { materiais: out, avisos };
@@ -77,10 +93,16 @@ export function lerMateriais(XLSX, wb, turmas, ano) {
 export function casarMateriais(blocos, materiais) {
   const tok = (s) => new Set(norm(s).replace(/[^a-z0-9 ]/g, " ").split(" ").filter((w) => w.length > 2 && !["da", "das", "dos", "the", "estelar", "estrela"].includes(w)));
   const sim = (a, b) => { const A = tok(a), B = tok(b); if (!A.size || !B.size) return 0; let n = 0; A.forEach((w) => B.has(w) && n++); return n / Math.min(A.size, B.size); };
+  const vistos = new Set();
   return materiais.map((m) => {
     const cands = blocos.filter((b) => b.turmaId === m.turmaId && b.data === m.data);
     let best = null, bs = 0;
     for (const b of cands) { const s = sim(m.brincadeira, b.titulo); if (s > bs) { bs = s; best = b; } }
     return { ...m, blocoKey: best && bs >= 0.3 ? `${best.turmaId}|${best.data}|${best.inicio}` : null, blocoTitulo: best && bs >= 0.3 ? best.titulo : null, blocoData: best && bs >= 0.3 ? best.data : null };
+  }).filter((m) => {
+    // lista com faixa antiga: só entra o que casou com a programação, sem repetir o mesmo item no mesmo bloco
+    if (m.exata !== false) return true;
+    if (!m.blocoKey) return false;
+    const k = `${m.blocoKey}|${norm(m.item)}`; if (vistos.has(k)) return false; vistos.add(k); return true;
   });
 }

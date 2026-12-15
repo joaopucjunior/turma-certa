@@ -370,9 +370,44 @@ export function TurmaLista({ turmaId: tProp }) {
   );
 }
 
+// Troca de turma (pedido da família: ficar com irmão/colega). Vale a partir de agora; a chamada de hoje passa para a turma nova.
+export async function trocarTurma(ctx, c, novaTurmaId, motivo, st) {
+  const de = c.turmaId;
+  if (!novaTurmaId || novaTurmaId === de) return;
+  const reg = { de, para: novaTurmaId, data: ctx.data, emLocal: Date.now(), por: ctx.perfil.nome, motivo: motivo || "" };
+  await setDoc(doc(db, "edicoes", ctx.edId, "criancas", c.id), { turmaId: novaTurmaId, turmaManual: true, historicoTurma: [...(c.historicoTurma || []), reg], atualizadoEm: serverTimestamp(), atualizadoPor: ctx.perfil.nome }, { merge: true });
+  await setDoc(doc(db, "edicoes", ctx.edId, "criancasPrivado", c.id), { turmaId: novaTurmaId }, { merge: true });
+  // Se já estava presente hoje (e não saiu), a presença acompanha a criança para a chamada da turma nova.
+  if (presente(st) && !st?.saida) await addEvento(ctx, { criancaId: c.id, turmaId: novaTurmaId, tipo: "presente", justificativa: `Transferida de ${ctx.turmaMap?.[de]?.nome || de}` });
+  auditar("troca_turma", { criancaId: c.id }, { de, para: novaTurmaId });
+}
+
+export function TrocarTurma({ c, st, onClose, onFeito }) {
+  const ctx = useApp();
+  const outras = (ctx.ed?.turmas || []).filter((t) => t.id !== c.turmaId);
+  const [para, setPara] = useState(outras[0]?.id || "");
+  const [motivo, setMotivo] = useState("Pedido da família: ficar com irmão/colega");
+  const [busy, setBusy] = useState(false);
+  async function ok() {
+    setBusy(true);
+    try { await trocarTurma(ctx, c, para, motivo, st); ctx.toast(`${c.nome} agora está em ${ctx.turmaMap?.[para]?.nome || para}`); (onFeito || onClose)(); }
+    catch (e) { ctx.toast("Não foi possível trocar: " + e.message); setBusy(false); }
+  }
+  return (
+    <Modal titulo={`Trocar ${c.nome} de turma`} onClose={onClose}>
+      <div className="sub">Hoje em: <b>{ctx.turmaMap?.[c.turmaId]?.nome || "sem turma"}</b>. A troca vale a partir de agora e para os próximos dias{presente(st) && !st?.saida ? "; a presença de hoje vai junto para a chamada da turma nova" : ""}. Reimportar as inscrições não desfaz a troca.</div>
+      <Campo label="Nova turma"><select value={para} onChange={(e) => setPara(e.target.value)}>{outras.map((t) => <option key={t.id} value={t.id}>{t.nome}</option>)}</select></Campo>
+      <Campo label="Motivo"><input value={motivo} onChange={(e) => setMotivo(e.target.value)} /></Campo>
+      {(c.historicoTurma || []).length > 0 && <div className="sub small">Trocas anteriores: {c.historicoTurma.map((h) => `${fmtData(h.data, false)} ${ctx.turmaMap?.[h.de]?.nome || h.de} → ${ctx.turmaMap?.[h.para]?.nome || h.para}`).join(" · ")}</div>}
+      <Btn v="ok" className="full" disabled={busy || !para} onClick={ok}>{busy ? "Trocando…" : "Confirmar troca"}</Btn>
+    </Modal>
+  );
+}
+
 export function FichaCrianca({ c, turmaId, st, onClose }) {
   const ctx = useApp();
   const [saude, setSaude] = useState(null);
+  const [trocar, setTrocar] = useState(false);
   async function verSaude() {
     try {
       const s = await getDoc(doc(db, "edicoes", ctx.edId, "criancasPrivado", c.id));
@@ -406,7 +441,10 @@ export function FichaCrianca({ c, turmaId, st, onClose }) {
         {!esperadoNoDia(c, ctx.data) && !presente(st) && (
           <Btn v="sec" onClick={() => { addEventoRapido(ctx, { criancaId: c.id, turmaId, tipo: "tardia", justificativa: "Veio em dia não contratado" }); ctx.toast("Presença registrada"); onClose(); }}>Veio hoje (dia não previsto)</Btn>
         )}
+        {ctx.gestao && <Btn v="sec" onClick={() => setTrocar(true)}>⇄ Trocar de turma</Btn>}
+        {!ctx.gestao && <div className="sub small">Família pediu troca de turma? Avise a coordenação: a troca é feita por ela no app.</div>}
       </div>
+      {trocar && <TrocarTurma c={c} st={st} onClose={() => setTrocar(false)} onFeito={() => { setTrocar(false); onClose(); }} />}
     </Modal>
   );
 }

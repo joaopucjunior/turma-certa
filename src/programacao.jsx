@@ -193,7 +193,7 @@ function ImportarPlanilhas({ blocos }) {
     try {
       const XLSX = await loadXLSX();
       const wb = XLSX.read(await file.arrayBuffer(), { type: "array" });
-      if (tipo === "prog") setProg(lerProgramacao(XLSX, wb, ed.turmas || [], ano));
+      if (tipo === "prog") setProg(lerProgramacao(XLSX, wb, ed.turmas || [], ano, [...(ed.datas || [])].sort()));
       else setMat(lerMateriais(XLSX, wb, ed.turmas || [], ano));
     } catch (e) { setMsg(e.message); }
   }

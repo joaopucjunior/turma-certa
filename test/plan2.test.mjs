@@ -1,0 +1,17 @@
+import XLSX from "xlsx"; import fs from "fs";
+globalThis.location = { hostname: "x", search: "" }; globalThis.localStorage = { getItem: () => null, setItem() {} };
+const { lerProgramacao, lerMateriais, casarMateriais } = await import("../src/planilhas.js");
+const turmas = [{ id: "t34", nome: "3–4 · Vaga-lumes", faixa: "3 e 4 anos" }, { id: "t56", nome: "5–6 · Cometas", faixa: "5 e 6 anos" }, { id: "t710", nome: "7–10 · Exploradores", faixa: "7 a 10 anos" }];
+const datas = ["2026-12-16", "2026-12-17", "2026-12-18", "2026-12-21", "2026-12-22", "2026-12-23"];
+const p = lerProgramacao(XLSX, XLSX.read(fs.readFileSync("/tmp/in/plan.xlsx")), turmas, 2026, datas);
+console.log("blocos", p.blocos.length); p.avisos.forEach((a) => console.log(" -", a));
+for (const t of turmas) for (const d of datas) console.log(t.id, d.slice(8), p.blocos.filter((b) => b.turmaId === t.id && b.data === d).map((b) => `${b.inicio}-${b.fim} ${b.titulo}`).join(" | "));
+const m = lerMateriais(XLSX, XLSX.read(fs.readFileSync("/tmp/in/mat.xlsx")), turmas, 2026);
+const c = casarMateriais(p.blocos, m.materiais);
+console.log("materiais lidos", m.materiais.length, "gravados", c.length); m.avisos.forEach((a) => console.log(" -", a));
+for (const t of turmas) console.log(t.id, c.filter((x) => x.turmaId === t.id).length, [...new Set(c.filter((x) => x.turmaId === t.id).map((x) => x.data.slice(8) + " " + x.blocoTitulo))].join(" | "));
+const brincs = [...new Set(m.materiais.map((x) => x.aba + "|" + x.data + "|" + x.brincadeira))];
+const casadas = new Set(c.map((x) => x.aba + "|" + x.data + "|" + x.brincadeira));
+console.log("SEM LUGAR:", brincs.filter((b) => !casadas.has(b)).join("\n  "));
+const comMat = new Set(c.map((x) => x.blocoKey));
+console.log("BLOCOS SEM MATERIAL:", p.blocos.filter((b) => !comMat.has(`${b.turmaId}|${b.data}|${b.inicio}`) && !/recep|lanche|parquinho|encerramento/i.test(b.titulo)).map((b) => `${b.turmaId} ${b.data.slice(8)} ${b.titulo}`).join("\n  "));

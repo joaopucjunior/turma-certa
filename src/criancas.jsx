@@ -60,6 +60,8 @@ function EditarCrianca({ c, onClose }) {
     const id = c.novo ? slug("manual-" + f.nome) + "-" + uid8().slice(0, 4) : c.id;
     const { novo, id: _i, ...dados } = f;
     const autorizados = dados.autorizados.filter((a) => a.nome.trim());
+    const trocou = !c.novo && c.turmaId && f.turmaId !== c.turmaId;
+    if (trocou) { dados.turmaManual = true; dados.historicoTurma = [...(c.historicoTurma || []), { de: c.turmaId, para: f.turmaId, data: ctx.data, emLocal: Date.now(), por: ctx.perfil.nome, motivo: "Alterada no cadastro" }]; }
     await setDoc(doc(db, "edicoes", edId, "criancas", id), { ...dados, autorizados, proibidos: dados.proibidos.filter((p) => p.nome.trim()), revisado: revisar ? true : !!f.revisado, atualizadoEm: serverTimestamp(), atualizadoPor: ctx.perfil.nome }, { merge: true });
     await setDoc(doc(db, "edicoes", edId, "criancasPrivado", id), { saudeDetalhe: priv?.saudeDetalhe || "", nota: priv?.nota || "", turmaId: f.turmaId }, { merge: true });
     auditar(c.novo ? "crianca_criada" : "crianca_editada", { criancaId: id });
@@ -118,18 +120,19 @@ const CAMPOS = [
   ["pedido", "Número do pedido", ["numero do pedido", "pedido", "order"]],
   ["status", "Status do pedido", ["status"]],
   ["respNome", "Nome do responsável", ["nome do responsavel", "nome completo do responsavel", "responsavel", "nome (cobranca)", "nome cobranca", "first name"]],
-  ["respEmail", "E-mail do responsável", ["e-mail", "email"]],
-  ["respTel", "Telefone do responsável", ["telefone", "celular", "whatsapp", "phone"]],
+  ["respEmail", "E-mail do responsável", ["e-mail do responsavel", "email do responsavel", "e-mail", "email"]],
+  ["respTel", "Telefone do responsável", ["telefone do responsavel", "celular do responsavel", "telefone", "celular", "whatsapp", "phone"]],
   ["nome", "Nome completo da criança", ["nome completo da crianca", "nome da crianca", "crianca", "participante", "aluno"]],
   ["nascimento", "Data de nascimento", ["data de nascimento", "nascimento"]],
   ["item", "Nome do item (faixa)", ["nome do item", "item", "produto"]],
   ["pacote", "Pacote ou diária", ["pacote ou diaria", "pacote", "plano"]],
+  ["semana", "Semana escolhida", ["qual semana", "semana"]],
   ["dias", "Dias das diárias", ["escolha os dias", "dias das diarias", "dias"]],
   ["alergias", "Alergias (sim/não)", ["alergias", "alergia"]],
   ["quaisAlergias", "Quais alergias", ["quais alergias"]],
   ["deficiencia", "Deficiência/transtorno", ["deficiencia", "transtorno"]],
-  ["quaisDeficiencia", "Quais (deficiência)", ["qual deficiencia", "quais deficiencia", "qual transtorno", "quais transtorno"]],
-  ["restricao", "Restrição alimentar", ["restricao alimentar", "restricao"]],
+  ["quaisDeficiencia", "Quais (deficiência)", ["qual deficiencia", "quais deficiencia", "qual(is) deficiencia", "qual transtorno", "quais transtorno"]],
+  ["restricao", "Restrição alimentar", ["restricao alimentar", "restricoes alimentares", "restric"]],
   ["quaisRestricao", "Quais restrições", ["quais restricoes", "qual restricao", "quais restricao"]],
   ["alimentacao", "Observações sobre alimentação", ["observacoes sobre alimentacao", "alimentacao", "lanche"]],
   ["medicacao", "Medicação", ["medicacao", "medicamento", "remedio"]],
@@ -175,9 +178,13 @@ function turmaPorFaixa(ed, item, nasc) {
   if (a != null && ts.length) return (a < ts[0].min ? ts[0] : ts[ts.length - 1]).t.id;
   return "";
 }
-function diasEsperados(ed, pacote, dias) {
+function diasEsperados(ed, pacote, dias, semana) {
   const D = ed.datas || [];
-  const p = norm(pacote), d = norm(dias), tudo = p + " " + d;
+  const p = norm(pacote), d = norm(dias), w = norm(semana), tudo = p + " " + d + " " + w;
+  const metadeW = Math.ceil(D.length / 2);
+  // Site de inscrição: “Escolha qual semana” = pacote de 3 dias; “Escolha os dias” = diárias; tudo vazio = pacote completo.
+  if (w && !d) { if (/segunda|2a|21/.test(w)) return D.slice(metadeW); if (/primeira|1a|16/.test(w)) return D.slice(0, metadeW); }
+  if (!p && !d && !w) return D;
   const datasCitadas = D.filter((x) => { const [, mm, dd] = x.split("-"); return new RegExp(`\\b0?${+dd}\\s*(/\\s*0?${+mm}|de dez)`).test(tudo) || new RegExp(`\\b0?${+dd}\\b`).test(d); });
   if (/6 dias|completo|semana inteira|todos/.test(p)) return D;
   if (/3 dias|pacote de 3|tres dias/.test(p)) {
@@ -263,7 +270,7 @@ export function Importar() {
       out.push({
         id: slug(`${pedido || "sem-pedido"}-${nome}`), pedido, nome, nascimento: nasc, ativo, statusOriginal: String(g(r, "status") || ""),
         turmaId: turmaPorFaixa(ed, g(r, "item"), nasc), itemOriginal: String(g(r, "item") || ""),
-        dias: diasEsperados(ed, g(r, "pacote"), g(r, "dias")), pacoteOriginal: [g(r, "pacote"), g(r, "dias")].filter(Boolean).join(" · "),
+        dias: diasEsperados(ed, g(r, "pacote"), g(r, "dias"), g(r, "semana")), pacoteOriginal: [g(r, "pacote"), g(r, "semana"), g(r, "dias")].filter(Boolean).join(" · ") || "Pacote completo",
         alertas, saudeResumo, alimentacao: alim, agua,
         responsavel: { nome: String(g(r, "respNome") || "").trim(), tel: String(g(r, "respTel") || "").trim(), email: String(g(r, "respEmail") || "").trim().toLowerCase() },
         autorizados: separarAutorizados(autTexto), textoAutorizadosOriginal: autTexto,
@@ -289,9 +296,10 @@ export function Importar() {
         if (!c.ativo) { ops.push([doc(db, "edicoes", edId, "criancas", id), { ativo: false, statusOriginal: c.statusOriginal }]); inativados++; continue; }
         const base = { ...dados, origem: "importacao", importadoEm: serverTimestamp() };
         if (ex?.revisado) { delete base.autorizados; delete base.turmaId; delete base.dias; delete base.alertas; delete base.saudeResumo; }
+        if (ex?.turmaManual) delete base.turmaId;
         if (!ex) base.revisado = false;
         ops.push([doc(db, "edicoes", edId, "criancas", id), base]);
-        ops.push([doc(db, "edicoes", edId, "criancasPrivado", id), { saudeDetalhe: _detalhe, nota: _nota, turmaId: ex?.revisado ? ex.turmaId : c.turmaId }]);
+        ops.push([doc(db, "edicoes", edId, "criancasPrivado", id), { saudeDetalhe: _detalhe, nota: _nota, turmaId: ex?.revisado || ex?.turmaManual ? ex.turmaId : c.turmaId }]);
         ex ? atualizados++ : novos++;
       }
       for (let i = 0; i < ops.length; i += 400) {
@@ -331,6 +339,7 @@ export function Importar() {
           <Chip c="amarelo">sem autorizados: {previa.filter((c) => c.ativo && !c.autorizados.length).length}</Chip>
           <Chip c="amarelo">dias não identificados: {previa.filter((c) => c.ativo && !c.dias.length).length}</Chip>
           <Chip c="amarelo">sem nascimento: {previa.filter((c) => c.ativo && !c.nascimento).length}</Chip>
+          {previa.filter((c) => c.ativo && c.nascimento && !(idade(c.nascimento, ed.datas?.[0]) >= 2 && idade(c.nascimento, ed.datas?.[0]) <= 13)).map((c) => <Chip key={c.id} c="vermelho">conferir nascimento: {c.nome} ({fmtData(c.nascimento, false)}/{c.nascimento.slice(0, 4)})</Chip>)}
         </div>
         <div className="scrollx"><table className="t">
           <thead><tr><th>Criança</th><th>Turma</th><th>Dias</th><th>Alertas</th><th>Autorizados</th></tr></thead>
