@@ -1,6 +1,7 @@
 import React, { useState } from "react";
 import { db, doc, setDoc, getDocs, collection, query, where, orderBy, limit, serverTimestamp } from "./firebase.js";
 import { useApp, Btn, Card, Chip, Voltar, Vazio } from "./ui.jsx";
+import { estadoCamisas, nCamisas, DIA_CAMISAS } from "./camisas.jsx";
 import { useCol, exportarExcel, fmtData, fmtHora, isGestor, estadoDoDia, esperadoNoDia, presente, ALERTAS, uid8 } from "./util.js";
 
 export function Relatorios() {
@@ -61,7 +62,7 @@ export function Relatorios() {
   });
   const trocasLinhas = () => (criancas || []).flatMap((c) => (c.historicoTurma || []).map((h) => ({ Dia: fmtData(h.data), Hora: h.emLocal ? new Date(h.emLocal).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" }) : "", Criança: c.nome, De: T(h.de), Para: T(h.para), Motivo: h.motivo || "", Por: h.por || "" })));
   const completo = () => rodar("completo", async () => {
-    const [ev, exc, regs, conts, avisos, ciencias, blocos, chams] = await Promise.all(["eventos", "excecoes", "registros", "contagens", "avisos", "ciencias", "blocos", "chamadas"].map((x) => todos(x).catch(() => [])));
+    let [ev, exc, regs, conts, avisos, ciencias, blocos, chams] = await Promise.all(["eventos", "excecoes", "registros", "contagens", "avisos", "ciencias", "blocos", "chamadas"].map((x) => todos(x).catch(() => [])));
     const cancel = new Set(ev.filter((e) => e.tipo === "cancela").map((e) => e.refId));
     const cad = (criancas || []).map((c) => ({ Criança: c.nome, Nascimento: c.nascimento ? c.nascimento.split("-").reverse().join("/") : "", Turma: T(c.turmaId), Ativa: c.ativo === false ? "não" : "sim", Dias: (c.dias || []).map((d) => fmtData(d, false)).join(", "), Pedido: c.pedido || "", Responsável: c.responsavel?.nome || "", Telefone: c.responsavel?.tel || "", Email: c.responsavel?.email || "", Autorizados: (c.autorizados || []).map((a) => [a.nome, a.parentesco, a.tel].filter(Boolean).join(" ")).join(" | "), "Não autorizados": (c.proibidos || []).map((p) => p.nome).join(" | "), Alertas: (c.alertas || []).map((a) => ALERTAS[a]?.nome || a).join(", "), Saúde: c.saudeResumo || "", Alimentação: c.alimentacao || "", "Atividades com água": c.agua === false ? "não autorizada" : "sim", Irmãos: (c.irmaos || []).join(", "), Revisada: c.revisado ? "sim" : "não" }));
     // matriz de presença: uma linha por criança, uma coluna por dia
@@ -72,12 +73,16 @@ export function Relatorios() {
       for (const d of ed.datas || []) { const x = est[d][c.id]; const v = x?.presenca ? (x.presenca.tipo === "ausente" ? "F" : x.presenca.tipo === "tardia" ? "A" : "P") : esperadoNoDia(c, d) ? "—" : ""; if (v === "P" || v === "A") p++; if (v === "F") a++; l[fmtData(d, false)] = v; }
       l.Presenças = p; l.Faltas = a; return l;
     }).sort((x, y) => x.Turma.localeCompare(y.Turma) || x.Criança.localeCompare(y.Criança));
+    const evCam = ev.filter((e) => e.data === DIA_CAMISAS), stCam = estadoCamisas(evCam);
+    const camisas = (criancas || []).filter((c) => c.ativo !== false).map((c) => { const x = stCam[c.id] || {}; const q = (k) => (x[k] ? `${fmtData(x[k].diaReal, false)} ${fmtHora(x[k].horaLocal)} · ${x[k].autorNome || ""}` : ""); return { Criança: c.nome, Turma: T(c.turmaId), "Camisas devidas": nCamisas(c), "Chegou (1º dia)": q("chegada"), "Camisa 1": q("camisa1"), "Camisa 2": nCamisas(c) === 2 ? q("camisa2") : "não se aplica" }; }).sort((a, b) => a.Turma.localeCompare(b.Turma) || a.Criança.localeCompare(b.Criança));
+    ev = ev.filter((e) => e.data !== DIA_CAMISAS);
     const log = ev.sort((a, b) => (a.horaLocal || 0) - (b.horaLocal || 0)).map((e) => ({ Dia: fmtData(e.data), Hora: fmtHora(e.horaLocal), Turma: T(e.turmaId), Criança: nomeC[e.criancaId]?.nome || e.criancaId || "", Tipo: e.tipo, Detalhe: e.justificativa || e.motivo || e.responsavel || "", Por: e.autorNome || "", Desfeito: cancel.has(e.id) ? "sim" : "" }));
     const nomeAviso = Object.fromEntries(avisos.map((a) => [a.id, a.titulo]));
     await exportarExcel(`arquivo_completo_${edId}_${new Date().toISOString().slice(0, 10)}.xlsx`, {
       "Presença (P A F)": matriz,
       Crianças: cad,
       "Trocas de turma": trocasLinhas(),
+      Camisas: camisas,
       "Eventos (log)": log,
       Saídas: ev.filter((e) => e.tipo === "saida" && !cancel.has(e.id)).map((e) => ({ Dia: fmtData(e.data), Hora: fmtHora(e.horaLocal), Turma: T(e.turmaId), Criança: nomeC[e.criancaId]?.nome || e.criancaId, "Retirada por": e.responsavel, Monitor: e.autorNome, Exceção: e.excecaoId ? "sim" : "" })),
       Exceções: exc.map((x) => ({ Dia: fmtData(x.data), Hora: fmtHora(x.criadoLocal), Turma: T(x.turmaId), Criança: x.criancaNome, Pessoa: x.pessoa?.nome, Parentesco: x.pessoa?.parentesco, Documento: x.pessoa?.doc, Status: x.status, Decisão: x.autorizadorNome || "", "Como confirmou": x.comoConfirmou || "", Motivo: x.motivo || "", Solicitante: x.solicitanteNome })),
@@ -103,7 +108,7 @@ export function Relatorios() {
       <Voltar onClick={voltar} titulo="Relatórios" />
       <div className="sub">Arquivos em Excel. Toda exportação fica registrada na auditoria.</div>
       <div className="lista">
-        <R n="Arquivo completo" d="Tudo da edição num só Excel, para arquivar: presença P/A/F por dia, cadastro, trocas de turma, saídas, exceções, registros, contagens, avisos e programação" f={completo} />
+        <R n="Arquivo completo" d="Tudo da edição num só Excel, para arquivar: presença P/A/F por dia, cadastro, trocas de turma, camisas e chegada, saídas, exceções, registros, contagens, avisos e programação" f={completo} />
         <R n="Trocas de turma" d="Quem mudou de turma, quando, por quê e quem fez" f={() => rodar("Trocas de turma", () => exportarExcel(`trocas_turma_${edId}.xlsx`, { "Trocas de turma": trocasLinhas() }))} />
         <R n="Chamadas" d="Presença por dia, turma e criança; ausências recorrentes" f={chamadas} />
         <R n="Saídas" d="Quem retirou cada criança, quando, e as exceções autorizadas" f={saidas} />

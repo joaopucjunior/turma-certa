@@ -69,6 +69,19 @@ await A.locator(".item", { hasText: "3–4 · Vaga-lumes" }).click();
 await A.getByRole("button", { name: /Fazer chamada|Chamada/ }).first().click();
 await A.waitForTimeout(1000); await shot(A, "07-chamada34");
 console.log("MARIA EDUARDA NA 3-4:", await A.locator(".item", { hasText: "Maria Eduarda" }).count(), (await A.locator(".item", { hasText: "Maria Eduarda" }).first().innerText().catch(() => "")).replace(/\n/g, " "));
+// camisas
+await A.getByRole("button", { name: /Mais/ }).click();
+await A.getByText("Camisas e chegada no 1º dia").click();
+await A.getByRole("button", { name: "3–4 · Vaga-lumes" }).click();
+const lin = A.locator(".item", { hasText: "Gabriel Abranches Carneiro" });
+await lin.getByRole("button", { name: "Chegou (1º dia)" }).click();
+await lin.getByRole("button", { name: "Camisa 1" }).click();
+await A.waitForTimeout(1000);
+console.log("CAMISAS", await A.locator(".sticky").innerText());
+await shot(A, "08-camisas");
+await lin.getByRole("button", { name: /Camisa 1/ }).click(); await A.waitForTimeout(800);
+console.log("DEPOIS DESMARCAR", await A.locator(".sticky").innerText());
+await lin.getByRole("button", { name: "Camisa 1" }).click(); await A.waitForTimeout(500);
 // exportação completa
 await A.getByRole("button", { name: /Mais/ }).click();
 await A.getByText("Relatórios (Excel)").click();
@@ -76,6 +89,7 @@ const [dl] = await Promise.all([A.waitForEvent("download"), A.locator(".item", {
 await dl.saveAs("/tmp/shots2/arquivo.xlsx");
 const wb = XLSX.readFile("/tmp/shots2/arquivo.xlsx");
 for (const n of wb.SheetNames) console.log("ABA", n, XLSX.utils.sheet_to_json(wb.Sheets[n]).length);
+console.log("CAM", JSON.stringify(XLSX.utils.sheet_to_json(wb.Sheets["Camisas"]).find((r) => /Gabriel/.test(r.Criança))));
 console.log(JSON.stringify(XLSX.utils.sheet_to_json(wb.Sheets["Trocas de turma"])), JSON.stringify(XLSX.utils.sheet_to_json(wb.Sheets["Presença (P A F)"]).find((r) => /Maria Eduarda/.test(r.Criança))));
 console.log("ERROS", erros);
 } catch (e) { console.log("FALHA", e.message.split("\n")[0], e.stack.split("\n").find((l) => l.includes("e2e2"))); try { await shot(A, "zz-falha"); } catch {} console.log("ERROS", erros); await b.close(); process.exit(1); }

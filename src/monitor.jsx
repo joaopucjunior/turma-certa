@@ -109,7 +109,10 @@ export function Hoje({ turmaId: tProp }) {
         <Btn v="sec" onClick={() => go("contagem", { turmaId })}>👥 Contagem rápida</Btn>
         <Btn v="sec" onClick={() => go("registrar", { turmaId })}>📝 Registrar</Btn>
       </div>
-      {tProp && <Btn v="sec" onClick={() => go("turmaLista", { turmaId })}>👧 Lista da turma</Btn>}
+      <div className="grid2">
+        <Btn v="sec" onClick={() => go("camisas", { turmaId })}>👕 Camisas e 1º dia</Btn>
+        {tProp ? <Btn v="sec" onClick={() => go("turmaLista", { turmaId })}>👧 Lista da turma</Btn> : <span />}
+      </div>
 
       {fech ? <div className="alerta verde">✔ Dia encerrado por {fech.autorNome} às {fmtHora(fech.em)}.</div> :
         (todosSairam || fimPassou) && d.pres.length > 0 && (
