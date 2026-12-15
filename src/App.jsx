@@ -234,7 +234,11 @@ function Shell({ user, perfil, ed, edId, aloc, forcar }) {
             <span>🚨 {urgentes.length === 1 ? urgentes[0].txt : `${urgentes.length} alertas urgentes`}</span><span>Abrir ›</span>
           </div>
         )}
-        <main className="main">{!gestao && <AvisosBanner />}{tela}</main>
+        <main className="main">{!gestao && <AvisosBanner />}
+          {isGestor(papel) && nav.tela !== "config" && (ed.turmas || []).some((t) => ["t35", "t67", "t89", "t1012"].includes(t.id)) && (
+            <div className="alerta amarelo"><b>Turmas antigas (4 grupos).</b> O piloto usa 3–4, 5–6 e 7–10. Troque em Edição, datas e turmas e depois importe as inscrições de novo (não duplica).<br /><Btn v="sec sm" onClick={() => go("config")}>Trocar as turmas agora</Btn></div>
+          )}
+          {tela}</main>
         {!gestao && <button className="ajuda noprint" onClick={() => setAjuda(true)}>🆘 Ajuda</button>}
         {gestao && <button className="ajuda noprint" style={{ background: "#1E7299", boxShadow: "none" }} onClick={() => setAjuda(true)}>🆘</button>}
         <nav className="nav noprint"><div className="in">
@@ -320,7 +324,7 @@ function Mais({ hc, setHc }) {
           <div key={k} className="item click" onClick={() => go(k)}><span style={{ fontSize: 22 }}>{ic}</span><b style={{ flex: 1 }}>{nome}</b>›</div>
         ))}
       </div>
-      <div className="sub small" style={{ textAlign: "center" }}>Turma Certa · piloto {ed.nome}</div>
+      <div className="sub small" style={{ textAlign: "center" }}>Turma Certa · piloto {ed.nome} · versão {typeof __VERSAO__ !== "undefined" ? __VERSAO__ : "dev"}</div>
     </>
   );
 }

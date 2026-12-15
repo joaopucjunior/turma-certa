@@ -2,7 +2,7 @@ import * as esbuild from "esbuild";
 import fs from "fs";
 const r = await esbuild.build({
   entryPoints: ["src/main.jsx"], bundle: true, minify: true, write: false, format: "iife", target: ["es2019", "safari13"],
-  jsx: "automatic", define: { "process.env.NODE_ENV": '"production"' }, logLevel: "warning", legalComments: "none",
+  jsx: "automatic", define: { "process.env.NODE_ENV": '"production"', __VERSAO__: JSON.stringify(new Date().toISOString().slice(0, 16).replace("T", " ")) }, logLevel: "warning", legalComments: "none",
 });
 const js = r.outputFiles[0].text.replace(/<\/script/gi, "<\\/script");
 const html = `<!DOCTYPE html>

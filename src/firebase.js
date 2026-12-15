@@ -33,7 +33,7 @@ export const auth = getAuth(app);
 setPersistence(auth, browserLocalPersistence).catch(() => {});
 // Ambiente de teste local (emulador): abra com ?emu=1 em localhost.
 export const EMU = /^(localhost|127\.0\.0\.1)$/.test(location.hostname) && new URLSearchParams(location.search).has("emu");
-if (EMU) { window.__tc = { db: _db, doc, getDoc, getDocFromServer: null }; connectFirestoreEmulator(db, "127.0.0.1", 8085); connectAuthEmulator(auth, "http://127.0.0.1:9099", { disableWarnings: true }); }
+if (EMU) { window.__tc = { db: _db, doc, getDoc, setDoc, getDocFromServer: null }; connectFirestoreEmulator(db, "127.0.0.1", 8085); connectAuthEmulator(auth, "http://127.0.0.1:9099", { disableWarnings: true }); }
 
 export {
   collection, doc, getDoc, getDocs, setDoc, updateDoc, addDoc, deleteDoc,
