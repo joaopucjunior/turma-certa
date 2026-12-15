@@ -29,7 +29,7 @@ await A.getByRole("button", { name: /^Importar \d+ crianças/ }).click();
 await A.getByText("Importação concluída").waitFor({ timeout: 20000 });
 console.log(await A.getByText("Importação concluída").innerText());
 await A.getByRole("button", { name: "Voltar" }).first().click();
-await A.getByText("Programação", { exact: true }).click();
+await A.getByRole("button", { name: /Programação/ }).first().click();
 await A.getByText("Importar planilhas", { exact: true }).click();
 await A.locator('input[type=file]').nth(0).setInputFiles("/tmp/in/plan.xlsx");
 await A.getByRole("button", { name: "Gravar programação" }).waitFor();

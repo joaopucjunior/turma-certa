@@ -188,7 +188,7 @@ function Shell({ user, perfil, ed, edId, aloc, forcar }) {
   }
 
   const tabsMon = [["hoje", "🏠", "Hoje"], ["turma", "👧", "Turma"], ["atividades", "🎯", "Atividades"], ["avisos", "📣", "Avisos"], ["mais", "☰", "Mais"]];
-  const tabsGes = [["agora", "📊", "Agora"], ["pendencias", "🛎️", "Pendências"], ["saidas", "🚪", "Saídas"], ["avisos", "📣", "Avisos"], ["mais", "☰", "Mais"]];
+  const tabsGes = [["agora", "📊", "Agora"], ["programacao", "📅", "Programação"], ["saidas", "🚪", "Saídas"], ["avisos", "📣", "Avisos"], ["mais", "☰", "Mais"]];
   const tabs = gestao ? tabsGes : tabsMon;
   const nPend = gestao ? urgentes.length : 0;
 
@@ -221,6 +221,7 @@ function Shell({ user, perfil, ed, edId, aloc, forcar }) {
     else if (t === "avisos") tela = gestao ? <AvisosGestao /> : <AvisosMonitor />;
     else if (t === "agora") tela = <Agora />;
     else if (t === "pendencias") tela = <Pendencias />;
+    else if (t === "programacao") tela = gestao ? <ProgramacaoGestao /> : <ProgramacaoMonitor />;
     else if (t === "saidas") tela = <PainelSaidas />;
     else if (t === "mais") tela = <Mais hc={hc} setHc={(v) => { setHc(v); localStorage.setItem("tc_hc", v ? "1" : "0"); }} />;
   }
@@ -246,7 +247,7 @@ function Shell({ user, perfil, ed, edId, aloc, forcar }) {
             <button key={k} className={nav.tab === k && !nav.tela ? "on" : ""} onClick={() => tab(k)}>
               <span className="ic">{ic}</span>{nome}
               {k === "avisos" && naoLidos > 0 && <span className="badge">{naoLidos}</span>}
-              {k === "pendencias" && nPend > 0 && <span className="badge">{nPend}</span>}
+              {k === "agora" && nPend > 0 && <span className="badge">{nPend}</span>}
             </button>
           ))}
         </div></nav>
@@ -298,11 +299,11 @@ function TurmasGestao() {
 }
 
 function Mais({ hc, setHc }) {
-  const { perfil, papel, gestao, go, user, ed, data, setData } = React.useContext(Ctx);
+  const { perfil, papel, gestao, go, tab, user, ed, data, setData } = React.useContext(Ctx);
   const itensMon = [["programacao", "📅", "Programação da semana"], ["meusRegistros", "📝", "Meus registros"], ["manual", "📘", "Manual do monitor"], ["perfil", "👤", "Meu cadastro"]];
   const itensGes = [
-    ["turmasGestao", "👧", "Turmas (chamada e saída)"], ["criancas", "🧒", "Crianças e responsáveis"], ["importar", "📥", "Importar inscrições"],
-    ["programacao", "📅", "Programação"], ["equipe", "🧑‍🤝‍🧑", "Equipe: convites, cadastros, alocação"], ["atividades", "🎯", "Banco de atividades"],
+    ["pendencias", "🛎️", "Pendências (exceções, ajuda, registros)"], ["turmasGestao", "👧", "Turmas (chamada e saída)"], ["criancas", "🧒", "Crianças e responsáveis"], ["importar", "📥", "Importar inscrições"],
+    ["equipe", "🧑‍🤝‍🧑", "Equipe: convites, cadastros, alocação"], ["atividades", "🎯", "Banco de atividades"],
     ["manual", "📘", "Manual e aceites"], ["relatorios", "📊", "Relatórios (Excel)"], ["contingencia", "🖨️", "Lista de contingência (imprimir)"],
     ...(isGestor(papel) ? [["auditoria", "🔍", "Auditoria"], ["config", "⚙️", "Edição, datas e turmas"]] : []),
   ];
@@ -321,7 +322,7 @@ function Mais({ hc, setHc }) {
       </Card>
       <div className="lista">
         {(gestao ? itensGes : itensMon).map(([k, ic, nome]) => (
-          <div key={k} className="item click" onClick={() => go(k)}><span style={{ fontSize: 22 }}>{ic}</span><b style={{ flex: 1 }}>{nome}</b>›</div>
+          <div key={k} className="item click" onClick={() => (k === "pendencias" ? tab(k) : go(k))}><span style={{ fontSize: 22 }}>{ic}</span><b style={{ flex: 1 }}>{nome}</b>›</div>
         ))}
       </div>
       <div className="sub small" style={{ textAlign: "center" }}>Turma Certa · piloto {ed.nome} · versão {typeof __VERSAO__ !== "undefined" ? __VERSAO__ : "dev"}</div>
