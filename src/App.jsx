@@ -149,9 +149,30 @@ function Shell({ user, perfil, ed, edId, aloc, forcar }) {
   const pendentes = pc || pe;
 
   const turmaMap = useMemo(() => Object.fromEntries((ed?.turmas || []).map((t) => [t.id, t])), [ed?.turmas]);
-  const go = (tela, p = {}) => { setNav((n) => ({ ...n, tela, p })); window.scrollTo(0, 0); };
-  const tab = (t) => { setNav({ tab: t, tela: null, p: {} }); window.scrollTo(0, 0); };
-  const voltar = () => go(null);
+  // Navegação com histórico: “Voltar” retorna à tela anterior (não à aba inicial).
+  // O botão/gesto de voltar do celular faz o mesmo.
+  const inicio = gestao ? "agora" : "hoje";
+  const desempilha = (n) => {
+    if (n.tela) { const pilha = [...(n.pilha || [])]; const ant = pilha.pop(); return ant ? { ...n, ...ant, pilha } : { ...n, tela: null, p: {}, pilha: [] }; }
+    return n.tab !== inicio ? { tab: inicio, tela: null, p: {}, pilha: [] } : n;
+  };
+  const histDepth = useRef(0);
+  useEffect(() => {
+    const onPop = () => { if (histDepth.current > 0) histDepth.current--; setNav(desempilha); window.scrollTo(0, 0); };
+    window.addEventListener("popstate", onPop);
+    return () => window.removeEventListener("popstate", onPop);
+  }, [inicio]);
+  const go = (tela, p = {}) => {
+    if (tela == null) return voltar();
+    setNav((n) => ({ ...n, pilha: n.tela ? [...(n.pilha || []), { tela: n.tela, p: n.p }] : [], tela, p }));
+    try { history.pushState({ tc: 1 }, ""); histDepth.current++; } catch (e) {}
+    window.scrollTo(0, 0);
+  };
+  const tab = (t) => { setNav({ tab: t, tela: null, p: {}, pilha: [] }); window.scrollTo(0, 0); };
+  function voltar() {
+    if (histDepth.current > 0) history.back(); // o popstate desempilha
+    else { setNav(desempilha); window.scrollTo(0, 0); }
+  }
 
   const ctx = { user, perfil, papel, gestao, ed, edId, aloc, data, setData, minhasTurmas, turmaMap, criancas, eventos, excecoes, go, tab, voltar, toast, online, nav };
 
