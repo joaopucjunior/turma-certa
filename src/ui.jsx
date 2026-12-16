@@ -1,4 +1,5 @@
 import React, { useState, useEffect, createContext, useContext } from "react";
+import { createPortal } from "react-dom";
 
 export const Ctx = createContext(null);
 export const useApp = () => useContext(Ctx);
@@ -74,7 +75,7 @@ table.t th{background:#F0F3F6;font-size:12px;text-transform:uppercase;letter-spa
 .scrollx{overflow-x:auto}
 .ajuda{position:fixed;right:16px;bottom:86px;z-index:35;background:var(--vermelho);color:#fff;border:none;border-radius:999px;min-height:56px;padding:0 18px;font-weight:800;font-size:16px;box-shadow:0 6px 18px rgba(180,35,24,.4)}
 .urgente{background:var(--vermelho);color:#fff;padding:10px 16px;font-weight:800;display:flex;gap:10px;align-items:center;justify-content:space-between}
-.hc{filter:contrast(1.15)}
+.hc{--txt:#000;--sub:#2B3440;--borda:#8A96A3;--azul:#0F4F6E;--verde:#0E5C46;--vermelho:#8E1B12;color:#000}.hc .sub{color:#2B3440}.hc .item,.hc .card{border-color:#8A96A3}
 .pre{white-space:pre-wrap}
 @media print{.top,.nav,.ajuda,.noprint{display:none!important}.main{padding:0}body{background:#fff}.card{break-inside:avoid;border:1px solid #ccc}.pb{page-break-after:always}}
 `;
@@ -90,8 +91,9 @@ export function Modal({ titulo, onClose, children, largura }) {
     const f = (e) => e.key === "Escape" && onClose?.();
     window.addEventListener("keydown", f); return () => window.removeEventListener("keydown", f);
   }, []);
-  return (
-    <div className="modalfundo" onClick={(e) => e.target === e.currentTarget && onClose?.()}>
+  // Portal no <body>: a ficha abre sempre no meio da tela, onde a pessoa está olhando.
+  return createPortal(
+    <div className={"modalfundo" + (document.querySelector(".app.hc") ? " hc" : "")} onClick={(e) => e.target === e.currentTarget && onClose?.()}>
       <div className="modal" style={largura ? { maxWidth: largura } : null}>
         <div className="row between" style={{ marginBottom: 8 }}>
           <h2 style={{ margin: 0 }}>{titulo}</h2>
@@ -99,7 +101,8 @@ export function Modal({ titulo, onClose, children, largura }) {
         </div>
         {children}
       </div>
-    </div>
+    </div>,
+    document.body
   );
 }
 
