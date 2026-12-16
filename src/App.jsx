@@ -9,7 +9,7 @@ import { useEscopo } from "./dados.js";
 import { Hoje, Chamada, Saida, Contagem, TurmaLista } from "./monitor.jsx";
 import { Registrar, MeusRegistros, Pendencias, AjudaModal } from "./registros.jsx";
 import { AvisosMonitor, AvisosGestao, useAvisosNaoLidos, AvisosBanner } from "./avisos.jsx";
-import { Agora, PainelSaidas, Contingencia } from "./agora.jsx";
+import { Agora, PainelSaidas, Contingencia, PresentesGeral } from "./agora.jsx";
 import { Criancas, Importar } from "./criancas.jsx";
 import { Equipe, CadastroMonitor } from "./equipe.jsx";
 import { ProgramacaoGestao, ProgramacaoMonitor } from "./programacao.jsx";
@@ -209,7 +209,7 @@ function Shell({ user, perfil, ed, edId, aloc, forcar }) {
     }
   }
 
-  const tabsMon = [["hoje", "🏠", "Hoje"], ["turma", "👧", "Turma"], ["atividades", "🎯", "Atividades"], ["avisos", "📣", "Avisos"], ["mais", "☰", "Mais"]];
+  const tabsMon = [["hoje", "🏠", "Hoje"], ["turma", "👧", "Turma"], ["programacao", "📅", "Programação"], ["avisos", "📣", "Avisos"], ["mais", "☰", "Mais"]];
   const tabsGes = [["agora", "📊", "Agora"], ["programacao", "📅", "Programação"], ["saidas", "🚪", "Saídas"], ["avisos", "📣", "Avisos"], ["mais", "☰", "Mais"]];
   const tabs = gestao ? tabsGes : tabsMon;
   const nPend = gestao ? urgentes.length : 0;
@@ -223,6 +223,7 @@ function Shell({ user, perfil, ed, edId, aloc, forcar }) {
   else if (T === "hojeTurma") tela = <Hoje {...nav.p} />;
   else if (T === "turmaLista") tela = <TurmaLista {...nav.p} />;
   else if (T === "camisas") tela = <Camisas {...nav.p} />;
+  else if (T === "presentes") tela = <PresentesGeral />;
   else if (T === "programacao") tela = gestao ? <ProgramacaoGestao /> : <ProgramacaoMonitor />;
   else if (T === "manual") tela = gestao && isGestor(papel) ? <ManualGestao /> : <ManualLeitura />;
   else if (T === "perfil") tela = <CadastroMonitor />;
@@ -323,7 +324,7 @@ function TurmasGestao() {
 
 function Mais({ hc, setHc }) {
   const { perfil, papel, gestao, go, tab, user, ed, data, setData } = React.useContext(Ctx);
-  const itensMon = [["camisas", "👕", "Camisas e chegada no 1º dia"], ["programacao", "📅", "Programação da semana"], ["meusRegistros", "📝", "Meus registros"], ["manual", "📘", "Manual do monitor"], ["perfil", "👤", "Meu cadastro"]];
+  const itensMon = [["camisas", "👕", "Camisas e chegada no 1º dia"], ["atividades", "🎯", "Banco de atividades"], ["meusRegistros", "📝", "Meus registros"], ["manual", "📘", "Manual do monitor"], ["perfil", "👤", "Meu cadastro"]];
   const itensGes = [
     ["pendencias", "🛎️", "Pendências (exceções, ajuda, registros)"], ["turmasGestao", "👧", "Turmas (chamada e saída)"], ["camisas", "👕", "Camisas e chegada no 1º dia"], ["criancas", "🧒", "Crianças e responsáveis"], ["importar", "📥", "Importar inscrições"],
     ["equipe", "🧑‍🤝‍🧑", "Equipe: convites, cadastros, alocação"], ["atividades", "🎯", "Banco de atividades"],

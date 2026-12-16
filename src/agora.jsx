@@ -4,7 +4,8 @@ import { useApp, Btn, Card, Chip, Vazio, Voltar } from "./ui.jsx";
 import { useCol, estadoDoDia, presente, esperadoNoDia, fmtData, fmtHora, minDe, horaAgora, hojeISO, useTick, ALERTAS } from "./util.js";
 import { ExcecaoCard } from "./registros.jsx";
 import { useEscopo } from "./dados.js";
-import { autorizadosDoDia } from "./monitor.jsx";
+import { autorizadosDoDia, FichaCrianca, Alertas } from "./monitor.jsx";
+import { norm } from "./util.js";
 
 function useDia() {
   const ctx = useApp();
@@ -53,7 +54,7 @@ export function Agora() {
       {ajudas.map((r) => <div key={r.id} className="alerta vermelho" onClick={() => ctx.tab("pendencias")} style={{ cursor: "pointer" }}>🚨 {r.categoriaNome} · {ctx.turmaMap[r.turmaId]?.nome} · {r.autorNome} · {fmtHora(r.criadoLocal)}</div>)}
       {pendExc.map((x) => <ExcecaoCard key={x.id} x={x} />)}
       <div className="grid3">
-        <Card><div className="sub small">Presentes</div><div className="big zt">{tot.pres}<span className="sub">/{tot.esp}</span></div></Card>
+        <Card onClick={() => go("presentes")} style={{ cursor: "pointer" }}><div className="sub small">Presentes ›</div><div className="big zt">{tot.pres}<span className="sub">/{tot.esp}</span></div></Card>
         <Card><div className="sub small">Retiradas</div><div className="big zt">{tot.sai}<span className="sub">/{tot.pres}</span></div></Card>
         <Card onClick={() => ctx.tab("pendencias")} style={{ cursor: "pointer" }}><div className="sub small">Pendências</div><div className="big zt">{d.regs.length + pendExc.length}</div></Card>
       </div>
@@ -149,6 +150,49 @@ export function Contingencia() {
           </div>
         );
       })}
+    </>
+  );
+}
+
+// Lista geral do dia (gestão): todas as crianças presentes em ordem alfabética; toque abre a ficha.
+export function PresentesGeral() {
+  const ctx = useApp();
+  const { criancas, eventos, data, turmaMap, voltar } = ctx;
+  const [busca, setBusca] = useState(""); const [sel, setSel] = useState(null); const [ver, setVer] = useState("presentes");
+  const st = useMemo(() => estadoDoDia((eventos || []).filter((e) => e.data === data)), [eventos, data]);
+  const ativos = (criancas || []).filter((c) => c.ativo !== false).sort((a, b) => a.nome.localeCompare(b.nome));
+  const grupos = {
+    presentes: ativos.filter((c) => presente(st[c.id])),
+    faltam: ativos.filter((c) => esperadoNoDia(c, data) && !st[c.id]?.presenca),
+    ausentes: ativos.filter((c) => st[c.id]?.presenca?.tipo === "ausente"),
+    todas: ativos,
+  };
+  const lista = grupos[ver].filter((c) => !busca || norm(c.nome).includes(norm(busca)));
+  const esperadas = ativos.filter((c) => esperadoNoDia(c, data) || st[c.id]?.presenca).length;
+  const B = (k, n) => <Chip key={k} c={ver === k ? "on" : ""} style={{ cursor: "pointer", padding: "8px 10px" }} onClick={() => setVer(k)}>{n} ({grupos[k].length})</Chip>;
+  return (
+    <>
+      <Voltar onClick={voltar} titulo={`Crianças · ${fmtData(data)}`} />
+      <div className="sticky">
+        <Card style={{ padding: 12 }}>
+          <div className="small"><b>{grupos.presentes.length}</b> presentes de <b>{esperadas}</b> esperadas</div>
+          <div className="row wrap">{B("presentes", "Presentes")}{B("faltam", "Sem marcação")}{B("ausentes", "Ausentes")}{B("todas", "Todas")}</div>
+          <input placeholder="Buscar nome" value={busca} onChange={(e) => setBusca(e.target.value)} />
+        </Card>
+      </div>
+      {!lista.length && <Vazio>Ninguém nesta lista.</Vazio>}
+      <div className="lista">
+        {lista.map((c) => {
+          const s = st[c.id], t = turmaMap[c.turmaId];
+          return (
+            <div key={c.id} className="item click" onClick={() => setSel(c)} style={{ borderLeft: `6px solid ${t?.cor || "#ccc"}` }}>
+              <div style={{ flex: 1 }}><b>{c.nome}</b> <Alertas c={c} />
+                <div className="sub small">{t?.nome || "sem turma"}{s?.presenca && presente(s) ? ` · chegou ${fmtHora(s.presenca.horaLocal)}` : ""}{s?.saida ? ` · saiu ${fmtHora(s.saida.horaLocal)}` : ""}{s?.presenca?.tipo === "ausente" ? " · ausente" : ""}</div></div>›
+            </div>
+          );
+        })}
+      </div>
+      {sel && <FichaCrianca c={sel} turmaId={sel.turmaId} st={st[sel.id]} onClose={() => setSel(null)} />}
     </>
   );
 }
