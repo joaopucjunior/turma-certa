@@ -311,6 +311,7 @@ export function Importar() {
         if (!c.autorizados.length && ex?.autorizados?.length) { delete base.autorizados; delete base.textoAutorizadosOriginal; }
         if (ex?.revisado) { delete base.autorizados; delete base.turmaId; delete base.dias; delete base.alertas; delete base.saudeResumo; }
         if (ex?.turmaManual) delete base.turmaId;
+        if (ex?.revisado && ex.nascimento) delete base.nascimento; // data corrigida à mão pela gestão vale mais que a planilha
         if (!ex) base.revisado = false;
         ops.push([doc(db, "edicoes", edId, "criancas", id), base]);
         ops.push([doc(db, "edicoes", edId, "criancasPrivado", id), { saudeDetalhe: _detalhe, nota: _nota, turmaId: ex?.revisado || ex?.turmaManual ? ex.turmaId : c.turmaId }]);
