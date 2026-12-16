@@ -123,7 +123,7 @@ const CAMPOS = [
   ["respEmail", "E-mail do responsável", ["e-mail do responsavel", "email do responsavel", "e-mail", "email"]],
   ["respTel", "Telefone do responsável", ["telefone do responsavel", "celular do responsavel", "telefone", "celular", "whatsapp", "phone"]],
   ["nome", "Nome completo da criança", ["nome completo da crianca", "nome da crianca", "crianca", "participante", "aluno"]],
-  ["nascimento", "Data de nascimento", ["data de nascimento", "nascimento"]],
+  ["nascimento", "Data de nascimento", ["data de nascimento", "nascimento", "data nasc", "nasc"]],
   ["item", "Nome do item (faixa)", ["nome do item", "item", "produto"]],
   ["pacote", "Pacote ou diária", ["pacote ou diaria", "pacote", "plano"]],
   ["semana", "Semana escolhida", ["qual semana", "semana"]],
@@ -137,8 +137,8 @@ const CAMPOS = [
   ["alimentacao", "Observações sobre alimentação", ["observacoes sobre alimentacao", "alimentacao", "lanche"]],
   ["medicacao", "Medicação", ["medicacao", "medicamento", "remedio"]],
   ["agua", "Autoriza atividades com água?", ["agua", "piscina"]],
-  ["autorizados", "Pessoas autorizadas a buscar", ["autorizad", "buscar"]],
-  ["nota", "Nota do cliente", ["nota do cliente", "nota", "observac"]],
+  ["autorizados", "Pessoas autorizadas a buscar", ["autorizad", "buscar", "quem busca", "busca"]],
+  ["nota", "Nota do cliente", ["nota do cliente", "obs. do cliente", "obs do cliente", "nota", "observac"]],
 ];
 
 function adivinhar(headers) {
@@ -146,7 +146,7 @@ function adivinhar(headers) {
   const hs = headers.map((h) => [h, norm(h)]);
   for (const [k, , chaves] of CAMPOS) {
     for (const ch of chaves) {
-      const hit = hs.find(([h, n]) => !usados.has(h) && n.includes(ch) && !(k === "alergias" && n.includes("quais")) && !(k === "deficiencia" && n.startsWith("qua")) && !(k === "restricao" && n.startsWith("qua")) && !(k === "respEmail" && n.includes("crianca")));
+      const hit = hs.find(([h, n]) => !usados.has(h) && n.includes(ch) && !(k === "alergias" && n.includes("quais")) && !(k === "deficiencia" && n.startsWith("qua")) && !(k === "restricao" && n.startsWith("qua")) && !(k === "respEmail" && (n.includes("crianca") || n.includes("confirmad"))) && !(k === "pedido" && (n.includes("status") || n.includes("data") || n.includes("valor"))));
       if (hit) { m[k] = hit[0]; usados.add(hit[0]); break; }
     }
   }
@@ -167,6 +167,12 @@ const sim = (v) => /^s(im)?\b|^yes/i.test(String(v || "").trim());
 const nao = (v) => /^n(ao|ão)?\b|^no\b/i.test(norm(v));
 const vazioOuNao = (v) => !String(v || "").trim() || /^(nao|não|n\/a|na|nenhuma?|-)\.?$/i.test(norm(v));
 
+// Telefone: tira “=” de fórmula; número em notação científica (3,19918E+11) perdeu dígitos e é descartado.
+function limparTel(v) {
+  if (typeof v === "number") return v > 1e9 && Number.isInteger(v) ? String(v) : "";
+  const t = String(v || "").replace(/^=\s*/, "").trim();
+  return /e\+?\d+$/i.test(t) ? "" : t;
+}
 function faixaNums(s) { return (String(s).match(/\d{1,2}/g) || []).map(Number).filter((n) => n >= 2 && n <= 15); }
 function turmaPorFaixa(ed, item, nasc) {
   const ts = (ed.turmas || []).map((t) => { const n = faixaNums(t.faixa || t.nome); return { t, min: Math.min(...n), max: Math.max(...n) }; }).filter((x) => isFinite(x.min));
@@ -182,8 +188,14 @@ function diasEsperados(ed, pacote, dias, semana) {
   const D = ed.datas || [];
   const p = norm(pacote), d = norm(dias), w = norm(semana), tudo = p + " " + d + " " + w;
   const metadeW = Math.ceil(D.length / 2);
-  // Site de inscrição: “Escolha qual semana” = pacote de 3 dias; “Escolha os dias” = diárias; tudo vazio = pacote completo.
-  if (w && !d) { if (/segunda|2a|21/.test(w)) return D.slice(metadeW); if (/primeira|1a|16/.test(w)) return D.slice(0, metadeW); }
+  // Site: “Escolha qual semana” = pacote de 3 dias; “Escolha os dias” = diárias; tudo vazio = pacote completo.
+  // Planilha da Vanessa: “Semana / Diária” = “2 semanas”, “1ª semana”, “2ª semana” ou “Diária”.
+  const W = String(semana || "").normalize("NFKD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+  if (/2 semanas|duas semanas|complet|6 dias|todos/.test(W)) return D;
+  if (!/diaria/.test(W) || !d) {
+    if (/2\s*a\.?\s*semana|segunda/.test(W)) return D.slice(metadeW);
+    if (/1\s*a\.?\s*semana|primeira/.test(W)) return D.slice(0, metadeW);
+  }
   if (!p && !d && !w) return D;
   const datasCitadas = D.filter((x) => { const [, mm, dd] = x.split("-"); return new RegExp(`\\b0?${+dd}\\s*(/\\s*0?${+mm}|de dez)`).test(tudo) || new RegExp(`\\b0?${+dd}\\b`).test(d); });
   if (/6 dias|completo|semana inteira|todos/.test(p)) return D;
@@ -227,7 +239,7 @@ export function Importar() {
       const buf = await file.arrayBuffer();
       const w = XLSX.read(buf, { type: "array", cellDates: false });
       setWb(w); setAbas(w.SheetNames);
-      const pref = w.SheetNames.find((n) => norm(n).includes("pedido")) || w.SheetNames[0];
+      const pref = w.SheetNames.find((n) => norm(n).includes("inscrit")) || w.SheetNames.find((n) => norm(n).includes("pedido")) || w.SheetNames[0];
       lerAba(w, pref, XLSX);
     } catch (e) { setErro(e.message); }
   }
@@ -272,7 +284,7 @@ export function Importar() {
         turmaId: turmaPorFaixa(ed, g(r, "item"), nasc), itemOriginal: String(g(r, "item") || ""),
         dias: diasEsperados(ed, g(r, "pacote"), g(r, "dias"), g(r, "semana")), pacoteOriginal: [g(r, "pacote"), g(r, "semana"), g(r, "dias")].filter(Boolean).join(" · ") || "Pacote completo",
         alertas, saudeResumo, alimentacao: alim, agua,
-        responsavel: { nome: String(g(r, "respNome") || "").trim(), tel: String(g(r, "respTel") || "").trim(), email: String(g(r, "respEmail") || "").trim().toLowerCase() },
+        responsavel: { nome: String(g(r, "respNome") || "").trim(), tel: limparTel(g(r, "respTel")), email: String(g(r, "respEmail") || "").trim().toLowerCase() },
         autorizados: separarAutorizados(autTexto), textoAutorizadosOriginal: autTexto,
         _detalhe: [saudeResumo, alim && `Alimentação: ${alim}`].filter(Boolean).join("\n"), _nota: vazioOuNao(g(r, "nota")) ? "" : String(g(r, "nota")),
       });
@@ -295,6 +307,8 @@ export function Importar() {
         const { _detalhe, _nota, id, ...dados } = c;
         if (!c.ativo) { ops.push([doc(db, "edicoes", edId, "criancas", id), { ativo: false, statusOriginal: c.statusOriginal }]); inativados++; continue; }
         const base = { ...dados, origem: "importacao", importadoEm: serverTimestamp() };
+        if (ex?.responsavel) base.responsavel = { nome: c.responsavel.nome || ex.responsavel.nome || "", tel: c.responsavel.tel || ex.responsavel.tel || "", email: c.responsavel.email || ex.responsavel.email || "" };
+        if (!c.autorizados.length && ex?.autorizados?.length) { delete base.autorizados; delete base.textoAutorizadosOriginal; }
         if (ex?.revisado) { delete base.autorizados; delete base.turmaId; delete base.dias; delete base.alertas; delete base.saudeResumo; }
         if (ex?.turmaManual) delete base.turmaId;
         if (!ex) base.revisado = false;
