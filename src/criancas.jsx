@@ -35,7 +35,7 @@ export function Criancas() {
         {lista.map((c) => (
           <div key={c.id} className="item click" onClick={() => setSel(c)} style={{ borderLeft: `6px solid ${turmaMap[c.turmaId]?.cor || "#ccc"}`, opacity: c.ativo === false ? 0.5 : 1 }}>
             <div style={{ flex: 1 }}><b>{c.nome}</b> {(c.alertas || []).map((a) => ALERTAS[a]?.icone).join(" ")}
-              <div className="sub small">{turmaMap[c.turmaId]?.nome || "sem turma"} · {c.nascimento ? idade(c.nascimento, ed.datas?.[0]) + " anos" : "?"} · {c.dias?.length ? `${c.dias.length} dia(s)` : "dias ?"}</div>
+              <div className="sub small">{turmaMap[c.turmaId]?.nome || "sem turma"} · {c.nascimento ? idade(c.nascimento, ed.datas?.[0]) + " anos" : "?"} · {c.dias?.length ? `${c.dias.length} dia(s)` : "dias ?"} · {c.origem === "importacao" ? `pedido ${c.pedido || "?"}` : "lançada à mão"}</div>
               <div className="row wrap">{problemas(c).filter((p) => p !== "não revisada").map((p) => <Chip key={p} c="amarelo">{p}</Chip>)}</div></div>
             {c.revisado ? <Chip c="verde">revisada</Chip> : null}
           </div>
