@@ -1,0 +1,37 @@
+import { chromium } from "playwright";
+const b = await chromium.launch({ executablePath: "/usr/bin/google-chrome", args: ["--no-sandbox"] });
+const A = await (await b.newContext({ viewport: { width: 420, height: 900 }, serviceWorkers: "block" })).newPage();
+A.setDefaultTimeout(10000); A.on("dialog", (d) => d.accept());
+const toasts = []; 
+try {
+await A.goto("http://localhost:5173/?emu=1");
+await A.getByText("Criar conta (convite)").click();
+await A.locator('input[type=email]').fill("admin@teste.com"); await A.locator('input[type=password]').fill("senha123");
+await A.getByRole("button", { name: "Criar conta" }).click();
+await A.getByText("Configurar a edição").waitFor({ timeout: 20000 }); await A.waitForTimeout(1500);
+await A.getByRole("button", { name: "Salvar edição" }).click(); await A.getByText("Agora ·").waitFor({ timeout: 20000 });
+await A.evaluate(async () => { const { db, doc, setDoc } = window.__tc; 
+  const P = "edicoes/sd-dez-2026/";
+  await setDoc(doc(db, P + "criancas/manual-aurea-ab12"), { nome: "Áurea Maria Magalhães Bouchardet", turmaId: "t56", dias: ["2026-12-16", "2026-12-17", "2026-12-18"], ativo: true, revisado: true, autorizados: [{ nome: "Diego Bouchardet", parentesco: "Pai" }], atualizadoPor: "admin" });
+  await setDoc(doc(db, P + "criancas/manual-outra-cd34"), { nome: "Criança Sem Pagamento", turmaId: "t56", dias: [], ativo: true, atualizadoPor: "admin" });
+  await setDoc(doc(db, P + "criancas/689-aurea-maria-magalhaes-bouchardet"), { nome: "Áurea Maria Magalhães Bouchardet", pedido: "689", origem: "importacao", turmaId: "t56", dias: ["2026-12-16", "2026-12-17", "2026-12-18"], ativo: true, autorizados: [{ nome: "Diego Bouchardet (pai)" }] });
+});
+const uid = await A.evaluate(() => JSON.parse(Object.entries(localStorage).find(([k]) => k.startsWith("firebase:authUser"))?.[1] || "{}").uid);
+await A.evaluate(async (uid) => { const { db, doc, setDoc } = window.__tc; const P = "edicoes/sd-dez-2026/";
+  await setDoc(doc(db, P + "eventos/ev1"), { criancaId: "manual-aurea-ab12", turmaId: "t56", tipo: "presente", data: "2026-12-16", horaLocal: Date.now(), uid, autorNome: "admin" });
+  await setDoc(doc(db, P + "eventos/ev2"), { criancaId: "manual-aurea-ab12", turmaId: "t56", tipo: "entrega", item: "camisa1", data: "camisas", diaReal: "2026-12-16", horaLocal: Date.now(), uid, autorNome: "admin" });
+}, uid);
+console.log("uid", !!uid);
+await A.reload(); await A.getByText("Agora ·").waitFor({ timeout: 20000 });
+await A.getByText(/Ficha repetida corrigida/).waitFor({ timeout: 15000 }); console.log("TOAST", await A.getByText(/Ficha repetida corrigida/).innerText());
+const r = await A.evaluate(async () => { const { db, doc, getDoc } = window.__tc; const P = "edicoes/sd-dez-2026/criancas/"; const g = async (i) => (await getDoc(doc(db, P + i))).data();
+  return { manual: await g("manual-aurea-ab12"), outra: await g("manual-outra-cd34"), fica: await g("689-aurea-maria-magalhaes-bouchardet") }; });
+console.log("MANUAL ativo", r.manual.ativo, "mescladaCom", r.manual.mescladaCom, "| OUTRA ativo", r.outra.ativo, "| FICA ativo", r.fica.ativo);
+await A.locator("nav.nav button", { hasText: "Agora" }).click(); await A.getByText("Presentes ›").click(); await A.waitForTimeout(800);
+console.log("PRESENTES", (await A.locator(".lista .item b").allInnerTexts()).join(" | "));
+await A.locator("nav.nav button", { hasText: "Mais" }).click(); await A.getByText("Camisas e chegada").click(); await A.getByRole("button", { name: "5–6 · Cometas" }).click(); await A.waitForTimeout(800);
+console.log("CAMISA", await A.locator(".item", { hasText: "Áurea" }).count(), (await A.locator(".item", { hasText: "Áurea" }).first().innerText()).replace(/\n/g, " "));
+await A.locator("nav.nav button", { hasText: "Mais" }).click(); await A.getByText("Crianças e responsáveis").click(); await A.waitForTimeout(800);
+console.log("AVISO REPETIDO", await A.getByText("Nome repetido").count());
+} catch (e) { console.log("FALHA", e.message.split("\n")[0]); await A.screenshot({ path: "/tmp/shots2/e9-falha.png", fullPage: true }); }
+await b.close();

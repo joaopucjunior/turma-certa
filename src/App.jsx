@@ -15,6 +15,7 @@ import { Equipe, CadastroMonitor } from "./equipe.jsx";
 import { ProgramacaoGestao, ProgramacaoMonitor } from "./programacao.jsx";
 import { Atividades } from "./atividades.jsx";
 import { Camisas } from "./camisas.jsx";
+import { mesclarDuplicadas } from "./manutencao.js";
 import { ManualGestao, ManualLeitura, useManualPendente } from "./manual.jsx";
 import { Relatorios, Auditoria } from "./relatorios.jsx";
 import { ConfigEdicao } from "./config.jsx";
@@ -174,6 +175,12 @@ function Shell({ user, perfil, ed, edId, aloc, forcar }) {
     else { setNav(desempilha); window.scrollTo(0, 0); }
   }
 
+  const mesclou = useRef(false);
+  useEffect(() => {
+    if (!gestao || !criancas || pc || mesclou.current || !online) return;
+    mesclou.current = true;
+    mesclarDuplicadas({ edId, criancas, perfil }).then((f) => f.length && toast(`Ficha repetida corrigida: ${f.join(", ")}`)).catch((e) => console.warn("mesclar", e));
+  }, [gestao, criancas, pc, online]);
   const ctx = { user, perfil, papel, gestao, ed, edId, aloc, data, setData, minhasTurmas, turmaMap, criancas, eventos, excecoes, go, tab, voltar, toast, online, nav };
 
   // bloqueios: cadastro do monitor e manual
