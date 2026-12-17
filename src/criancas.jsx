@@ -24,6 +24,8 @@ export function Criancas() {
     <>
       <Voltar onClick={voltar} titulo="Crianças" direita={<Btn v="sm" onClick={() => setSel({ novo: true })}>+ Nova</Btn>} />
       <div className="sub">{ativos.length} crianças ativas · {(ed.turmas || []).map((t) => `${t.nome}: ${ativos.filter((c) => c.turmaId === t.id).length}`).join(" · ")}</div>
+      {(() => { const g = {}; ativos.forEach((c) => (g[norm(c.nome).replace(/[^a-z ]/g, "")] ||= []).push(c)); const dup = Object.values(g).filter((x) => x.length > 1);
+        return dup.length > 0 && <div className="alerta vermelho small"><b>Nome repetido:</b> {dup.map((x) => `${x[0].nome} (${x.map((c) => c.origem === "importacao" ? "pedido " + (c.pedido || "?") : "lançada à mão").join(" e ")})`).join("; ")}. Abra a ficha <b>lançada à mão</b> e desmarque “Inscrição ativa”; a do pedido é atualizada pela planilha.</div>; })()}
       <div className="row wrap">
         {["sem autorizados", "autorizado sem telefone", "dias não informados", "sem turma", "não revisada", "inativas"].map((p) => (
           <Chip key={p} c={filtro === p ? "on" : p === "inativas" ? "" : cont(p) ? "amarelo" : "verde"} style={{ cursor: "pointer", padding: "6px 10px" }} onClick={() => setFiltro(filtro === p ? "" : p)}>{p}{p !== "inativas" ? ` (${cont(p)})` : ""}</Chip>
@@ -255,8 +257,9 @@ export function Importar() {
   }
 
   const porId = useMemo(() => Object.fromEntries((criancas || []).map((c) => [c.id, c])), [criancas]);
-  const porNome = useMemo(() => { const m = {}; (criancas || []).forEach((c) => { if (c.origem !== "importacao" && c.ativo !== false) m[norm(c.nome)] = c; }); return m; }, [criancas]);
-  const acharExistente = (c) => porId[c.id] || porNome[norm(c.nome)] || null;
+  const chaveNome = (n) => norm(n).replace(/[^a-z ]/g, "").replace(/\s+/g, " ").trim();
+  const porNome = useMemo(() => { const m = {}; (criancas || []).forEach((c) => { if (c.ativo !== false) m[chaveNome(c.nome)] ||= c; }); return m; }, [criancas]);
+  const acharExistente = (c) => porId[c.id] || porNome[chaveNome(c.nome)] || null;
   const editadaNoApp = (ex) => !!(ex && (ex.revisado || ex.turmaManual || ex.atualizadoPor || ex.origem !== "importacao"));
   const previa = useMemo(() => {
     if (!linhas) return null;
