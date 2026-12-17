@@ -1,0 +1,32 @@
+import { chromium } from "playwright";
+const b = await chromium.launch({ executablePath: "/usr/bin/google-chrome", args: ["--no-sandbox"] });
+const A = await (await b.newContext({ viewport: { width: 420, height: 900 }, serviceWorkers: "block" })).newPage();
+A.setDefaultTimeout(10000); A.on("dialog", (d) => d.accept());
+try {
+await A.goto("http://localhost:5173/?emu=1");
+await A.getByText("Criar conta (convite)").click();
+await A.locator('input[type=email]').fill("admin@teste.com"); await A.locator('input[type=password]').fill("senha123");
+await A.getByRole("button", { name: "Criar conta" }).click();
+await A.getByText("Configurar a edição").waitFor({ timeout: 20000 }); await A.waitForTimeout(1500);
+await A.getByRole("button", { name: "Salvar edição" }).click(); await A.getByText("Agora ·").waitFor({ timeout: 20000 });
+const uid = await A.evaluate(() => JSON.parse(Object.entries(localStorage).find(([k]) => k.startsWith("firebase:authUser"))?.[1] || "{}").uid);
+const hoje = "2026-12-17";
+await A.evaluate(async ([uid, hoje]) => { const { db, doc, setDoc } = window.__tc; const P = "edicoes/sd-dez-2026/";
+  await setDoc(doc(db, P + "criancas/1-luisa"), { nome: "Luísa Tavares", turmaId: "t56", dias: ["2026-12-16", hoje], ativo: true, origem: "importacao", responsavel: { nome: "Priscilla Rosa Tavares", tel: "31999990000" }, autorizados: [] });
+  await setDoc(doc(db, P + "eventos/ev1"), { criancaId: "1-luisa", turmaId: "t56", tipo: "presente", data: hoje, horaLocal: Date.now(), uid, autorNome: "admin" });
+  await setDoc(doc(db, P + "excecoes/x1"), { criancaId: "1-luisa", criancaNome: "Luísa Tavares", turmaId: "t56", data: hoje, pessoa: { nome: "Igor Bittencourt", parentesco: "Pai", doc: "123.456.789-01" }, status: "pendente", solicitante: uid, solicitanteNome: "admin", criadoLocal: Date.now() });
+}, [uid, hoje]);
+await A.reload(); await A.getByText("Agora ·").waitFor({ timeout: 20000 });
+await A.getByText("RETIRADA POR EXCEÇÃO", { exact: true }).waitFor({ timeout: 15000 });
+await A.getByRole("button", { name: "Autorizar" }).click(); await A.waitForTimeout(1500);
+const c = await A.evaluate(async () => { const { db, doc, getDoc } = window.__tc; return (await getDoc(doc(db, "edicoes/sd-dez-2026/criancas/1-luisa"))).data(); });
+console.log("AUTORIZADOS", JSON.stringify(c.autorizados));
+await A.getByText("5–6 · Cometas").first().click(); await A.waitForTimeout(800);
+await A.screenshot({ path: "/tmp/shots2/e10-turma.png" });
+await A.getByRole("button", { name: /Saída/ }).first().click(); await A.waitForTimeout(800);
+await A.locator(".lista .item", { hasText: "Luísa" }).first().click(); await A.waitForTimeout(800);
+console.log("MODAL", (await A.locator(".modal").innerText()).replace(/\n/g, " | "));
+console.log("CHECKBOX doc", await A.getByText(/Conferi o documento/).count());
+await A.screenshot({ path: "/tmp/shots2/e10-modal.png" });
+} catch (e) { console.log("FALHA", e.message.split("\n")[0]); await A.screenshot({ path: "/tmp/shots2/e10-falha.png", fullPage: true }); }
+await b.close();

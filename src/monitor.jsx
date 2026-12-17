@@ -187,8 +187,20 @@ export function Chamada({ turmaId }) {
   );
 }
 
+// Mesma pessoa: mesmo primeiro nome e, se os dois tiverem sobrenome, algum sobrenome em comum.
+export function mesmaPessoa(a, b) {
+  const x = norm(a || "").split(/\s+/).filter(Boolean), y = norm(b || "").split(/\s+/).filter(Boolean);
+  if (!x.length || !y.length || x[0] !== y[0]) return false;
+  if (x.length === 1 || y.length === 1) return true;
+  return x.slice(1).some((p) => p.length > 2 && y.slice(1).includes(p));
+}
+// Lista de quem pode buscar: o responsável do cadastro + autorizados (fixos e os liberados pela coordenação).
 export function autorizadosDoDia(c, data) {
-  return (c.autorizados || []).filter((a) => !a.datas || !a.datas.length || a.datas.includes(data));
+  const lista = (c.autorizados || []).filter((a) => !a.datas || !a.datas.length || a.datas.includes(data));
+  const r = c.responsavel;
+  if (r?.nome && !lista.some((a) => mesmaPessoa(a.nome, r.nome)) && !(c.proibidos || []).some((p) => mesmaPessoa(p.nome, r.nome)))
+    lista.unshift({ nome: r.nome, parentesco: "Responsável do cadastro", tel: r.tel || "", docConferido: true });
+  return lista;
 }
 
 export function Saida({ turmaId }) {
@@ -279,13 +291,13 @@ function SaidaCrianca({ c, turmaId, onClose }) {
           {!auts.length && <div className="alerta vermelho">Nenhum responsável autorizado cadastrado. Use “Pessoa não está na lista”.</div>}
           {auts.map((a, i) => (
             <div key={i} className={"item click" + (resp === a ? " sel" : "")} onClick={() => { setResp(a); setConferi(false); }}>
-              <div style={{ flex: 1 }}><b>{a.nome}</b><div className="sub small">{[a.parentesco, a.tel, a.doc4 ? `doc. final ${a.doc4}` : "", a.datas?.length ? "só hoje" : ""].filter(Boolean).join(" · ")}</div></div>
+              <div style={{ flex: 1 }}><b>{a.nome}</b><div className="sub small">{[a.parentesco, a.tel, a.doc4 ? `doc. final ${a.doc4}` : "", a.origem === "excecao" ? `liberado pela coordenação em ${fmtData(a.desde, false)}` : "", a.datas?.length ? "só hoje" : ""].filter(Boolean).join(" · ")}</div></div>
               {resp === a ? "●" : "○"}
             </div>
           ))}
           {resp && <>
-            {resp.doc4 && <label className="row" style={{ color: "inherit", fontSize: 15 }}><input type="checkbox" checked={conferi} onChange={(e) => setConferi(e.target.checked)} style={{ width: 22, minHeight: 22 }} /> Conferi o documento (final {resp.doc4})</label>}
-            <Btn v="ok" className="full" style={{ minHeight: 64 }} disabled={resp.doc4 && !conferi} onClick={() => confirmarSaida(resp.nome)}>Confirmar saída de {c.apelido || c.nome} com {resp.nome}</Btn>
+            {resp.doc4 && !resp.docConferido && <label className="row" style={{ color: "inherit", fontSize: 15 }}><input type="checkbox" checked={conferi} onChange={(e) => setConferi(e.target.checked)} style={{ width: 22, minHeight: 22 }} /> Conferi o documento (final {resp.doc4})</label>}
+            <Btn v="ok" className="full" style={{ minHeight: 64 }} disabled={resp.doc4 && !resp.docConferido && !conferi} onClick={() => confirmarSaida(resp.nome)}>Confirmar saída de {c.apelido || c.nome} com {resp.nome}</Btn>
           </>}
           {exc?.status !== "pendente" && <Btn v="sec" onClick={() => setModoExc(true)}>Pessoa não está na lista</Btn>}
         </>}

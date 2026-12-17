@@ -317,6 +317,9 @@ export function Importar() {
         if (ex?.responsavel) base.responsavel = { nome: c.responsavel.nome || ex.responsavel.nome || "", tel: c.responsavel.tel || ex.responsavel.tel || "", email: c.responsavel.email || ex.responsavel.email || "" };
         if (!c.autorizados.length && ex?.autorizados?.length) { delete base.autorizados; delete base.textoAutorizadosOriginal; }
         // O que a gestão mudou no app vale mais que a planilha: turma, dias, nascimento e autorizados ficam como estão.
+        // Quem a coordenação liberou na saída continua autorizado depois de reimportar.
+        const doApp = (ex?.autorizados || []).filter((a) => a.origem === "excecao");
+        if (base.autorizados && doApp.length) base.autorizados = [...base.autorizados, ...doApp.filter((a) => !base.autorizados.some((b) => norm(b.nome) === norm(a.nome)))];
         if (editadaNoApp(ex)) { delete base.turmaId; delete base.dias; delete base.autorizados; delete base.textoAutorizadosOriginal; if (ex.nascimento) delete base.nascimento; }
         if (ex?.revisado) { delete base.alertas; delete base.saudeResumo; }
         if (ex && ex.origem !== "importacao") { delete base.nome; base.pedido = c.pedido; }

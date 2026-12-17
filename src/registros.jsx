@@ -4,6 +4,7 @@ import { arrayUnion } from "firebase/firestore";
 import { useApp, Btn, Card, Chip, Modal, Voltar, Vazio, Campo, confirmar } from "./ui.jsx";
 import { uid8, fmtHora, fmtData, telLink, useCol, auditar, minDe, horaAgora } from "./util.js";
 import { useEscopo } from "./dados.js";
+import { mesmaPessoa } from "./monitor.jsx";
 
 export const NATUREZAS = {
   ocorrencia: { nome: "Ocorrência", cats: { acidente: "Acidente/lesão", saude: "Saúde (mal-estar, febre)", comportamento: "Comportamento/conflito", naoLocalizada: "Criança não localizada", espaco: "Problema com espaço", material: "Problema com material", outros: "Outros" } },
@@ -212,6 +213,16 @@ export function ExcecaoCard({ x }) {
     if (status === "negada" && !motivo) return ctx.toast("Escreva o motivo da negativa");
     await updateDoc(doc(db, "edicoes", ctx.edId, "excecoes", x.id), { status, comoConfirmou: como, motivo, autorizador: ctx.user.uid, autorizadorNome: ctx.perfil.nome, decididoEm: serverTimestamp() }).catch((e) => ctx.toast(e.message));
     auditar("excecao_" + status, { excecaoId: x.id, criancaId: x.criancaId });
+    if (status === "autorizada" && crianca && x.pessoa?.nome) {
+      // Liberou uma vez, fica autorizado nos outros dias (sem pedir nome e documento de novo).
+      const auts = crianca.autorizados || [];
+      const ja = auts.some((a) => mesmaPessoa(a.nome, x.pessoa.nome)) || mesmaPessoa(crianca.responsavel?.nome, x.pessoa.nome);
+      if (!ja) {
+        const d4 = String(x.pessoa.doc || "").replace(/\D/g, "").slice(-4);
+        const novo = { nome: x.pessoa.nome.trim(), parentesco: (x.pessoa.parentesco || "").trim(), tel: "", origem: "excecao", desde: x.data, autorizadoPor: ctx.perfil.nome, docConferido: true, ...(d4 ? { doc4: d4 } : {}) };
+        await updateDoc(doc(db, "edicoes", ctx.edId, "criancas", crianca.id), { autorizados: [...auts, novo] }).catch((e) => ctx.toast(e.message));
+      }
+    }
     ctx.toast(status === "autorizada" ? "Retirada autorizada" : "Retirada negada");
   }
   return (
