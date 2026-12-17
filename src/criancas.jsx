@@ -254,6 +254,10 @@ export function Importar() {
     try { localStorage.setItem("tc_import_map_" + edId, JSON.stringify(adivinhar(hs))); } catch (e) {}
   }
 
+  const porId = useMemo(() => Object.fromEntries((criancas || []).map((c) => [c.id, c])), [criancas]);
+  const porNome = useMemo(() => { const m = {}; (criancas || []).forEach((c) => { if (c.origem !== "importacao" && c.ativo !== false) m[norm(c.nome)] = c; }); return m; }, [criancas]);
+  const acharExistente = (c) => porId[c.id] || porNome[norm(c.nome)] || null;
+  const editadaNoApp = (ex) => !!(ex && (ex.revisado || ex.turmaManual || ex.atualizadoPor || ex.origem !== "importacao"));
   const previa = useMemo(() => {
     if (!linhas) return null;
     const g = (r, k) => (map[k] ? r[map[k]] : "");
@@ -298,23 +302,24 @@ export function Importar() {
   async function gravar() {
     setBusy(true); setErro("");
     try {
-      const existentes = Object.fromEntries((criancas || []).map((c) => [c.id, c]));
       let novos = 0, atualizados = 0, inativados = 0;
       const ops = [];
       for (const c of previa) {
-        const ex = existentes[c.id];
+        const ex = acharExistente(c);
         if (!c.ativo && !ex) continue;
-        const { _detalhe, _nota, id, ...dados } = c;
+        const { _detalhe, _nota, id: _id, ...dados } = c;
+        const id = ex ? ex.id : _id; // criança lançada à mão com o mesmo nome: atualiza a ficha dela, sem duplicar
         if (!c.ativo) { ops.push([doc(db, "edicoes", edId, "criancas", id), { ativo: false, statusOriginal: c.statusOriginal }]); inativados++; continue; }
         const base = { ...dados, origem: "importacao", importadoEm: serverTimestamp() };
         if (ex?.responsavel) base.responsavel = { nome: c.responsavel.nome || ex.responsavel.nome || "", tel: c.responsavel.tel || ex.responsavel.tel || "", email: c.responsavel.email || ex.responsavel.email || "" };
         if (!c.autorizados.length && ex?.autorizados?.length) { delete base.autorizados; delete base.textoAutorizadosOriginal; }
-        if (ex?.revisado) { delete base.autorizados; delete base.turmaId; delete base.dias; delete base.alertas; delete base.saudeResumo; }
-        if (ex?.turmaManual) delete base.turmaId;
-        if (ex?.revisado && ex.nascimento) delete base.nascimento; // data corrigida à mão pela gestão vale mais que a planilha
+        // O que a gestão mudou no app vale mais que a planilha: turma, dias, nascimento e autorizados ficam como estão.
+        if (editadaNoApp(ex)) { delete base.turmaId; delete base.dias; delete base.autorizados; delete base.textoAutorizadosOriginal; if (ex.nascimento) delete base.nascimento; }
+        if (ex?.revisado) { delete base.alertas; delete base.saudeResumo; }
+        if (ex && ex.origem !== "importacao") { delete base.nome; base.pedido = c.pedido; }
         if (!ex) base.revisado = false;
         ops.push([doc(db, "edicoes", edId, "criancas", id), base]);
-        ops.push([doc(db, "edicoes", edId, "criancasPrivado", id), { saudeDetalhe: _detalhe, nota: _nota, turmaId: ex?.revisado || ex?.turmaManual ? ex.turmaId : c.turmaId }]);
+        ops.push([doc(db, "edicoes", edId, "criancasPrivado", id), { saudeDetalhe: _detalhe, nota: _nota, turmaId: editadaNoApp(ex) ? ex.turmaId : c.turmaId }]);
         ex ? atualizados++ : novos++;
       }
       for (let i = 0; i < ops.length; i += 400) {
@@ -356,6 +361,15 @@ export function Importar() {
           <Chip c="amarelo">sem nascimento: {previa.filter((c) => c.ativo && !c.nascimento).length}</Chip>
           {previa.filter((c) => c.ativo && c.nascimento && !(idade(c.nascimento, ed.datas?.[0]) >= 2 && idade(c.nascimento, ed.datas?.[0]) <= 13)).map((c) => <Chip key={c.id} c="vermelho">conferir nascimento: {c.nome} ({fmtData(c.nascimento, false)}/{c.nascimento.slice(0, 4)})</Chip>)}
         </div>
+        {(() => {
+          const ativos = previa.filter((c) => c.ativo);
+          const novas = ativos.filter((c) => !acharExistente(c));
+          const mantidas = ativos.filter((c) => { const ex = acharExistente(c); return editadaNoApp(ex) && (ex.turmaId !== c.turmaId || (ex.dias || []).join() !== c.dias.join()); });
+          return <>
+            <div className="alerta azul small"><b>{novas.length} nova(s)</b>{novas.length ? `: ${novas.map((c) => c.nome).join(", ")}` : ""}. As demais só são atualizadas.</div>
+            {mantidas.length > 0 && <div className="alerta amarelo small"><b>{mantidas.length} criança(s) alteradas no app mantêm turma e dias do app</b> (a planilha diz diferente):<br />{mantidas.map((c) => { const ex = acharExistente(c); return <div key={c.id}>• {c.nome}: app {turmaMap[ex.turmaId]?.nome || "?"} · {(ex.dias || []).map((d) => d.slice(8)).join(", ") || "todos"} — planilha {turmaMap[c.turmaId]?.nome || "?"} · {c.dias.map((d) => d.slice(8)).join(", ")}</div>; })}</div>}
+          </>;
+        })()}
         <div className="scrollx"><table className="t">
           <thead><tr><th>Criança</th><th>Turma</th><th>Dias</th><th>Alertas</th><th>Autorizados</th></tr></thead>
           <tbody>{previa.slice(0, 300).map((c) => (
